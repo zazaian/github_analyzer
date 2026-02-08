@@ -1,5 +1,6 @@
 class Actor < ApplicationRecord
   has_many :push_events, dependent: :restrict_with_error
+  has_one_attached :avatar
 
   validates :github_id, presence: true, uniqueness: true
 
@@ -20,5 +21,13 @@ class Actor < ApplicationRecord
 
   def needs_enrichment?
     !enriched?
+  end
+
+  def avatar_stored?
+    avatar.attached?
+  end
+
+  def needs_avatar_download?
+    avatar_url.present? && !avatar_stored?
   end
 end
