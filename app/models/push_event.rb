@@ -5,7 +5,9 @@ class PushEvent < ApplicationRecord
   validates :github_event_id, presence: true, uniqueness: true
   validates :push_id, presence: true
 
-  after_create :queue_enrichment_jobs
+  # Enrichment disabled to stay within GitHub's 60 req/hr rate limit
+  # Uncomment to enable enrichment when using authenticated requests
+  # after_create :queue_enrichment_jobs
 
   # Create a push event from GitHub API event data
   # Returns nil if event already exists (idempotent)

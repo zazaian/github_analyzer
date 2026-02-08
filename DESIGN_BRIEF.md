@@ -48,10 +48,12 @@ GitHub's unauthenticated rate limit is 60 requests/hour with a recommended 60-se
 4. **Graceful degradation**: On 403 rate limit response, log warning and wait for reset
 5. **No retry storms**: Single scheduled job prevents multiple concurrent fetches
 
-**Enrichment rate limiting:**
-- Enrichment jobs only run for newly-seen actors/repositories
-- Already-enriched records are skipped (checked via `enriched_at` timestamp)
-- This prevents redundant API calls for frequently-seen contributors
+**Enrichment tradeoff:**
+- Enrichment is **disabled by default** to stay within rate limits
+- The event payload already contains basic actor/repo info (id, login, name, url)
+- Full enrichment would require 1 API call per unique actor + 1 per unique repo
+- With 60 req/hr limit, this quickly exhausts the budget
+- Enrichment can be enabled when using authenticated tokens (5000 req/hr)
 
 ## Durability & Idempotency
 
