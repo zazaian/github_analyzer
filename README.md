@@ -2,41 +2,109 @@
 
 A Rails service that ingests GitHub Push events from the public Events API, enriches them with actor and repository metadata, and stores them in PostgreSQL for analysis.
 
+## Features Implemented
+
+### Core User Stories (All Complete)
+
+**Story 1: Ingest GitHub Push Events** ✅
+- Events ingested from GitHub Public Events API (`https://api.github.com/events`)
+- Only `PushEvent` items are processed
+- Each event persisted durably to PostgreSQL
+- Events uniquely identified by `github_event_id`
+- Continuous ingestion via recurring background job (every 60 seconds)
+
+**Story 2: Persist Raw and Structured Data** ✅
+- Raw event payloads retained in `raw_payload` JSONB column
+- Queryable fields without JSON parsing:
+  - `repository_id` (foreign key to repositories table)
+  - `push_id`
+  - `ref`
+  - `head`
+  - `before`
+- Data modeling documented in [DESIGN_BRIEF.md](DESIGN_BRIEF.md)
+
+**Story 3: Enrich Push Events** ✅
+- Actor data retrieved and stored (login, avatar_url, profile URL)
+- Repository data retrieved and stored (name, URL)
+- Enrichment jobs avoid unnecessary repeated fetches (checks `enriched?` before API calls)
+- Approach documented in design brief
+
+**Story 4: Operability and Observability** ✅
+- Logs indicate ingestion behavior, successful processing, failures/retries
+- Malformed or unexpected data handled gracefully (logged, not crashed)
+- Service does not crash-loop on transient failures (Solid Queue retry with backoff)
+
+### Optional Extensions (All Complete)
+
+**Extension A: Rate Limiting & Fan-Out Control** ✅
+- Controls API request amplification (single recurring job, no concurrent fetches)
+- Respects `X-Poll-Interval` header (60-second minimum between requests)
+- Uses ETag/If-None-Match for conditional requests (304 responses don't count against limits)
+- Tracks `X-RateLimit-Remaining` and `X-RateLimit-Reset` headers
+- Background processing via Solid Queue (non-blocking)
+- Behavior documented in design brief
+
+**Extension B: Idempotency & Restart Safety** ✅
+- Duplicate events prevented via unique constraint on `github_event_id`
+- `PushEvent.create_from_event` checks existence before insert
+- Safe to restart or re-run ingestion without duplicates
+- Foreign key constraints ensure referential integrity
+- Tradeoffs documented in design brief
+
+**Extension C: Object Storage** ✅
+- Contributor avatars stored via Rails Active Storage
+- Durable references persisted in `active_storage_blobs` table
+- Avoids re-downloads (`avatar.attached?` check before downloading)
+- Bounded storage: max 100 avatars, 30-day retention for inactive actors
+- `CleanupOldAvatarsJob` enforces limits daily
+- Documented in design brief
+
+**Extension D: Testing Strategy** ✅
+- 57 unit tests covering key logic (models, services, jobs)
+- Integration tests for GitHub client and ingestion flow
+- WebMock for HTTP stubbing
+- Tests run via `docker compose run --rm test`
+- Testing approach: focused on critical paths (idempotency, rate limiting, avatar storage)
+
 ## Requirements
 
 - Docker & Docker Compose
 - No other dependencies required
 
-## Quick Start
-
-### 1. Start the System
+## Quick Start (One Command)
 
 ```bash
-docker compose up --build
+./bin/quickstart
 ```
 
-This starts:
-- **db**: PostgreSQL database
-- **app**: Rails web server (port 3000)
-- **worker**: Solid Queue background job processor
+This single command will:
+1. Build all Docker containers
+2. Start the PostgreSQL database
+3. Run database migrations
+4. Start all services (web app, worker)
 
-The worker automatically runs the ingestion job every 60 seconds.
+Once complete, the worker automatically ingests GitHub events every 60 seconds.
 
-### 2. Setup Database (first run only)
+### Manual Setup (Alternative)
+
+If you prefer to run steps individually:
 
 ```bash
+# Build and start all services
+docker compose up --build -d
+
+# Setup database (first run only)
 docker compose run --rm app bin/rails db:create db:migrate
-```
 
-### 3. View Logs
-
-```bash
-# All services
-docker compose logs -f
-
-# Just the worker (ingestion logs)
+# View logs
 docker compose logs -f worker
 ```
+
+### Services Started
+
+- **db**: PostgreSQL database (port 5432)
+- **app**: Rails web server (http://localhost:3000)
+- **worker**: Solid Queue background job processor
 
 ## How to Run Ingestion
 
@@ -48,7 +116,9 @@ To trigger a manual one-time ingestion:
 docker compose run --rm app bin/rails runner "GithubIngestionJob.perform_now"
 ```
 
-## How to Run Tests
+## How to Run Tests & CI Checks
+
+### Run All Tests
 
 ```bash
 docker compose run --rm test
@@ -59,6 +129,57 @@ Or run specific tests:
 ```bash
 docker compose run --rm app bin/rails test test/models/push_event_test.rb
 ```
+
+### Run Full CI Suite
+
+```bash
+# All tests (57 tests, 249 assertions)
+docker compose run --rm test
+
+# Linting (RuboCop with rubocop-rails-omakase style)
+docker compose run --rm app bin/rubocop
+
+# Security scan
+docker compose run --rm app bin/brakeman --no-pager -q
+
+# Dependency audit
+docker compose run --rm app bin/bundler-audit
+```
+
+### Run All CI Checks
+
+Use the verification script to run all checks at once:
+
+```bash
+./bin/verify
+```
+
+This runs:
+- Unit tests (57 tests, 249 assertions)
+- RuboCop linting (50 files)
+- Brakeman security scan
+- Data ingestion check
+- Avatar storage stats
+
+Or run checks individually:
+
+```bash
+# Tests (using test container with isolated database)
+docker compose run --rm test
+
+# Linting
+docker compose run --rm app bin/rubocop
+
+# Security
+docker compose run --rm app bin/brakeman --no-pager -q
+docker compose run --rm app bin/bundler-audit
+```
+
+Expected results:
+- **Tests**: 57 tests, 249 assertions, 0 failures
+- **RuboCop**: 50 files, no offenses
+- **Brakeman**: 0 security warnings
+- **Bundler-audit**: No vulnerabilities
 
 ## How to Verify It's Working
 
@@ -110,12 +231,28 @@ See [DESIGN_BRIEF.md](DESIGN_BRIEF.md) for detailed architecture documentation.
 - `EventIngestionService`: Processes and stores PushEvents
 - `EnrichActorJob` / `EnrichRepositoryJob`: Fetches additional metadata
 - `GithubClient`: HTTP client with rate limit handling and ETag support
+- `BatchAvatarDownloadJob` / `DownloadAvatarJob`: Downloads contributor avatars
+- `CleanupOldAvatarsJob`: Enforces bounded avatar storage (max 100, 30-day retention)
 
 **Data flow:**
 1. Worker polls GitHub `/events` every 60 seconds
 2. PushEvents are filtered and stored with structured fields
 3. Enrichment jobs queue for new actors/repositories
-4. All data stored in PostgreSQL with raw JSON preserved
+4. Avatar download jobs run every 10 minutes (5 per batch)
+5. All data stored in PostgreSQL with raw JSON preserved
+
+**Avatar Management:**
+
+```bash
+# View storage statistics
+docker compose run --rm app bin/rails avatars:stats
+
+# Trigger batch download
+docker compose run --rm app bin/rails avatars:download
+
+# Run cleanup job
+docker compose run --rm app bin/rails avatars:cleanup
+```
 
 ## Configuration
 

@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+set -e
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+FAILED=0
+
+echo -e "${GREEN}========================================${NC}"
+echo -e "${GREEN}  GitHub Analyzer - Verification${NC}"
+echo -e "${GREEN}========================================${NC}"
+echo ""
+
+# Function to run a check
+check() {
+    local name="$1"
+    local cmd="$2"
+    echo -n "  $name... "
+    if eval "$cmd" > /dev/null 2>&1; then
+        echo -e "${GREEN}✓${NC}"
+        return 0
+    else
+        echo -e "${RED}✗${NC}"
+        FAILED=1
+        return 1
+    fi
+}
+
+echo -e "${YELLOW}Checking prerequisites...${NC}"
+check "Docker installed" "command -v docker"
+check "Docker Compose installed" "docker compose version"
+
+echo ""
+echo -e "${YELLOW}Checking services...${NC}"
+check "Database container running" "docker compose ps db | grep -q 'running\|Up'"
+check "App container available" "docker compose ps app | grep -q 'running\|Up\|Exited'"
+check "Worker container running" "docker compose ps worker | grep -q 'running\|Up'"
+
+echo ""
+echo -e "${YELLOW}Checking database...${NC}"
+check "PostgreSQL accepting connections" "docker compose exec -T db pg_isready -U postgres"
+check "Database migrations applied" "docker compose run --rm app bin/rails db:migrate:status 2>&1 | grep -q 'up'"
+
+echo ""
+echo -e "${YELLOW}Running tests...${NC}"
+echo -n "  Unit tests (57 tests)... "
+if docker compose run --rm test 2>&1 | grep -q "0 failures, 0 errors"; then
+    echo -e "${GREEN}✓${NC}"
+else
+    echo -e "${RED}✗${NC}"
+    FAILED=1
+fi
+
+echo -n "  RuboCop linting... "
+if docker compose run --rm app bin/rubocop 2>&1 | grep -q "no offenses"; then
+    echo -e "${GREEN}✓${NC}"
+else
+    echo -e "${RED}✗${NC}"
+    FAILED=1
+fi
+
+echo -n "  Brakeman security scan... "
+if docker compose run --rm app bin/brakeman --no-pager -q 2>&1 | grep -q "No warnings found"; then
+    echo -e "${GREEN}✓${NC}"
+else
+    echo -e "${RED}✗${NC}"
+    FAILED=1
+fi
+
+echo ""
+echo -e "${YELLOW}Checking data ingestion...${NC}"
+PUSH_COUNT=$(docker compose run --rm app bin/rails runner "puts PushEvent.count" 2>/dev/null | tail -1)
+ACTOR_COUNT=$(docker compose run --rm app bin/rails runner "puts Actor.count" 2>/dev/null | tail -1)
+REPO_COUNT=$(docker compose run --rm app bin/rails runner "puts Repository.count" 2>/dev/null | tail -1)
+
+echo "  PushEvents: $PUSH_COUNT"
+echo "  Actors: $ACTOR_COUNT"
+echo "  Repositories: $REPO_COUNT"
+
+if [ "$PUSH_COUNT" -gt 0 ] 2>/dev/null; then
+    echo -e "  ${GREEN}✓ Data is being ingested${NC}"
+else
+    echo -e "  ${YELLOW}⚠ No events yet (worker may need a minute to run)${NC}"
+fi
+
+echo ""
+echo -e "${YELLOW}Checking avatar storage...${NC}"
+docker compose run --rm app bin/rails avatars:stats 2>/dev/null | grep -E "(Total actors|With avatars|Total storage)"
+
+echo ""
+echo -e "${GREEN}========================================${NC}"
+if [ $FAILED -eq 0 ]; then
+    echo -e "${GREEN}  All checks passed!${NC}"
+else
+    echo -e "${RED}  Some checks failed${NC}"
+fi
+echo -e "${GREEN}========================================${NC}"
+
+exit $FAILED
