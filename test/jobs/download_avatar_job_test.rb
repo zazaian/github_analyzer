@@ -1,9 +1,13 @@
 require "test_helper"
+require "webmock/minitest"
 
 class DownloadAvatarJobTest < ActiveJob::TestCase
   setup do
-    @actor = actors(:octocat)
-    @actor.update!(avatar_url: "https://avatars.githubusercontent.com/u/583231?v=4")
+    @actor = Actor.create!(
+      github_id: 583231,
+      login: "octocat",
+      avatar_url: "https://avatars.githubusercontent.com/u/583231?v=4"
+    )
   end
 
   test "downloads and attaches avatar to actor" do
@@ -15,7 +19,7 @@ class DownloadAvatarJobTest < ActiveJob::TestCase
     @actor.reload
 
     assert @actor.avatar.attached?
-    assert_equal "avatar.png", @actor.avatar.filename.to_s
+    assert_equal "octocat_avatar.png", @actor.avatar.filename.to_s
   end
 
   test "skips actor without avatar_url" do

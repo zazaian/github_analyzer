@@ -15,15 +15,19 @@ class CleanupOldAvatarsJobTest < ActiveJob::TestCase
       content_type: "image/png"
     )
 
-    # Create old push event (beyond retention period)
+    # Create push event in the past (use time travel for created_at)
     repo = Repository.create!(github_id: 9001, name: "test/repo", url: "https://github.com/test/repo")
-    PushEvent.create!(
-      github_id: "event_old",
-      actor: old_actor,
-      repository: repo,
-      payload: {},
-      event_created_at: 60.days.ago
-    )
+    push_event = nil
+    travel_to 60.days.ago do
+      push_event = PushEvent.create!(
+        github_event_id: "event_old",
+        push_id: 1001,
+        actor: old_actor,
+        repository: repo,
+        raw_payload: {},
+        github_created_at: Time.current
+      )
+    end
 
     assert old_actor.avatar.attached?
 
@@ -48,12 +52,14 @@ class CleanupOldAvatarsJobTest < ActiveJob::TestCase
     )
 
     repo = Repository.create!(github_id: 9002, name: "test/repo2", url: "https://github.com/test/repo2")
+    # Recent activity - created_at will be now
     PushEvent.create!(
-      github_id: "event_recent",
+      github_event_id: "event_recent",
+      push_id: 1002,
       actor: recent_actor,
       repository: repo,
-      payload: {},
-      event_created_at: 5.days.ago
+      raw_payload: {},
+      github_created_at: Time.current
     )
 
     CleanupOldAvatarsJob.perform_now
@@ -62,40 +68,44 @@ class CleanupOldAvatarsJobTest < ActiveJob::TestCase
     assert recent_actor.avatar.attached?
   end
 
-  test "enforces MAX_AVATARS limit keeping most recently active" do
+  test "enforces MAX_AVATARS limit removing oldest attachments" do
     # Clear existing data to have clean test
     ActiveStorage::Attachment.where(record_type: "Actor").delete_all
     Actor.delete_all
     Repository.delete_all
     PushEvent.delete_all
 
-    # Create more actors than MAX_AVATARS
-    actors = (CleanupOldAvatarsJob::MAX_AVATARS + 10).times.map do |i|
+    # Create more actors than MAX_AVATARS with staggered attachment times
+    actors = []
+    (CleanupOldAvatarsJob::MAX_AVATARS + 10).times do |i|
       actor = Actor.create!(
         github_id: 6000 + i,
         login: "limit_user#{i}",
         avatar_url: "https://avatars.githubusercontent.com/u/#{6000 + i}?v=4"
       )
 
-      actor.avatar.attach(
-        io: StringIO.new("fake image #{i}"),
-        filename: "avatar.png",
-        content_type: "image/png"
-      )
+      # Attach avatars at different times - earlier indices get older attachments
+      travel_to (CleanupOldAvatarsJob::MAX_AVATARS + 10 - i).hours.ago do
+        actor.avatar.attach(
+          io: StringIO.new("fake image #{i}"),
+          filename: "avatar.png",
+          content_type: "image/png"
+        )
+      end
 
-      actor
+      actors << actor
     end
 
-    # Create push events with varying recency
+    # Create recent push events so they're not cleaned up for inactivity
     repo = Repository.create!(github_id: 9003, name: "test/repo3", url: "https://github.com/test/repo3")
-
     actors.each_with_index do |actor, i|
       PushEvent.create!(
-        github_id: "event_limit_#{i}",
+        github_event_id: "event_limit_#{i}",
+        push_id: 2000 + i,
         actor: actor,
         repository: repo,
-        payload: {},
-        event_created_at: i.days.ago # More recent actors have lower index
+        raw_payload: {},
+        github_created_at: Time.current
       )
     end
 
@@ -107,10 +117,16 @@ class CleanupOldAvatarsJobTest < ActiveJob::TestCase
     final_count = ActiveStorage::Attachment.where(record_type: "Actor", name: "avatar").count
     assert_equal CleanupOldAvatarsJob::MAX_AVATARS, final_count
 
-    # Verify the most recently active actors kept their avatars
-    actors.first(CleanupOldAvatarsJob::MAX_AVATARS).each do |actor|
+    # Verify the actors with newest attachments (higher indices) kept their avatars
+    actors.last(CleanupOldAvatarsJob::MAX_AVATARS).each do |actor|
       actor.reload
       assert actor.avatar.attached?, "Actor #{actor.login} should have kept avatar"
+    end
+
+    # Verify oldest attachments were removed
+    actors.first(10).each do |actor|
+      actor.reload
+      assert_not actor.avatar.attached?, "Actor #{actor.login} should have had avatar removed"
     end
   end
 
