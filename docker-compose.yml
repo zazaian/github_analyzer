@@ -35,6 +35,19 @@ services:
     stdin_open: true
     tty: true
     command: bin/rails server -b 0.0.0.0
+    develop:
+      watch:
+        - action: sync
+          path: ./app
+          target: /rails/app
+        - action: sync
+          path: ./config
+          target: /rails/config
+        - action: sync
+          path: ./lib
+          target: /rails/lib
+        - action: rebuild
+          path: ./Gemfile.lock
 
   test:
     build:
@@ -71,6 +84,16 @@ services:
       - .:/rails
       - bundle_cache:/usr/local/bundle
     command: bin/jobs
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./app
+          target: /rails/app
+        - action: sync+restart
+          path: ./config
+          target: /rails/config
+        - action: rebuild
+          path: ./Gemfile.lock
 
 volumes:
   postgres_data:
