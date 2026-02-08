@@ -54,7 +54,7 @@ services:
       - bundle_cache:/usr/local/bundle
     command: bin/rails test
 
-  ingest:
+  worker:
     build:
       context: .
       dockerfile: Dockerfile.dev
@@ -70,7 +70,7 @@ services:
     volumes:
       - .:/rails
       - bundle_cache:/usr/local/bundle
-    command: bin/rails github:ingest
+    command: bin/jobs
 
 volumes:
   postgres_data:
