@@ -7,15 +7,6 @@ class PushEvent < ApplicationRecord
 
   after_create :queue_enrichment_jobs
 
-  private
-
-  def queue_enrichment_jobs
-    EnrichActorJob.perform_later(actor_id) if actor.needs_enrichment?
-    EnrichRepositoryJob.perform_later(repository_id) if repository.needs_enrichment?
-  end
-
-  public
-
   # Create a push event from GitHub API event data
   # Returns nil if event already exists (idempotent)
   def self.create_from_event(event_data)
@@ -41,5 +32,12 @@ class PushEvent < ApplicationRecord
   # Check if an event has already been ingested
   def self.already_ingested?(github_event_id)
     exists?(github_event_id: github_event_id)
+  end
+
+  private
+
+  def queue_enrichment_jobs
+    EnrichActorJob.perform_later(actor_id) if actor.needs_enrichment?
+    EnrichRepositoryJob.perform_later(repository_id) if repository.needs_enrichment?
   end
 end
