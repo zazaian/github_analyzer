@@ -96,41 +96,4 @@ jobs:
           GITHUB_ANALYZER_DATABASE_NAME: github_analyzer_test
         run: bin/rails db:test:prepare test
 
-  system-test:
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: --health-cmd "pg_isready -U postgres" --health-interval 10s --health-timeout 5s --health-retries 5
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          bundler-cache: true
-
-      - name: Run System Tests
-        env:
-          RAILS_ENV: test
-          GITHUB_ANALYZER_DATABASE_HOST: localhost
-          GITHUB_ANALYZER_DATABASE_USERNAME: postgres
-          GITHUB_ANALYZER_DATABASE_PASSWORD: postgres
-          GITHUB_ANALYZER_DATABASE_NAME: github_analyzer_test
-        run: bin/rails db:test:prepare test:system
-
-      - name: Keep screenshots from failed system tests
-        uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: screenshots
-          path: ${{ github.workspace }}/tmp/screenshots
-          if-no-files-found: ignore
+  # system-test job removed - this service has no UI and no system tests
