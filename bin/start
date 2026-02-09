@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -e
+
+# Start all services in detached mode
+echo "Starting GitHub Analyzer..."
+sudo docker compose up -d
+
+echo ""
+echo "Services started:"
+sudo docker compose ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}"
+echo ""
+echo "View logs:        ./bin/logs"
+echo "View worker logs: ./bin/logs worker"
+echo "Stop services:    ./bin/stop"

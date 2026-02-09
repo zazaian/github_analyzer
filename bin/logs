@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+# Follow logs for specified service(s) or all services
+# Usage:
+#   ./bin/logs          - Follow all logs
+#   ./bin/logs worker   - Follow worker logs only
+#   ./bin/logs app      - Follow app logs only
+#   ./bin/logs db       - Follow database logs only
+
+if [ -n "$1" ]; then
+    echo "Following logs for: $1"
+    echo "Press Ctrl+C to stop"
+    echo ""
+    sudo docker compose logs -f "$1"
+else
+    echo "Following all logs"
+    echo "Press Ctrl+C to stop"
+    echo ""
+    sudo docker compose logs -f
+fi

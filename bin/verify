@@ -31,23 +31,23 @@ check() {
 
 echo -e "${YELLOW}Checking prerequisites...${NC}"
 check "Docker installed" "command -v docker"
-check "Docker Compose installed" "docker compose version"
+check "Docker Compose installed" "sudo docker compose version"
 
 echo ""
 echo -e "${YELLOW}Checking services...${NC}"
-check "Database container running" "docker compose ps db | grep -q 'running\|Up'"
-check "App container available" "docker compose ps app | grep -q 'running\|Up\|Exited'"
-check "Worker container running" "docker compose ps worker | grep -q 'running\|Up'"
+check "Database container running" "sudo docker compose ps db | grep -q 'running\|Up'"
+check "App container available" "sudo docker compose ps app | grep -q 'running\|Up\|Exited'"
+check "Worker container running" "sudo docker compose ps worker | grep -q 'running\|Up'"
 
 echo ""
 echo -e "${YELLOW}Checking database...${NC}"
-check "PostgreSQL accepting connections" "docker compose exec -T db pg_isready -U postgres"
-check "Database migrations applied" "docker compose run --rm app bin/rails db:migrate:status 2>&1 | grep -q 'up'"
+check "PostgreSQL accepting connections" "sudo docker compose exec -T db pg_isready -U postgres"
+check "Database migrations applied" "sudo docker compose run --rm app bin/rails db:migrate:status 2>&1 | grep -q 'up'"
 
 echo ""
 echo -e "${YELLOW}Running tests...${NC}"
 echo -n "  Unit tests (57 tests)... "
-if docker compose run --rm test 2>&1 | grep -q "0 failures, 0 errors"; then
+if sudo docker compose run --rm test 2>&1 | grep -q "0 failures, 0 errors"; then
     echo -e "${GREEN}✓${NC}"
 else
     echo -e "${RED}✗${NC}"
@@ -55,7 +55,7 @@ else
 fi
 
 echo -n "  RuboCop linting... "
-if docker compose run --rm app bin/rubocop 2>&1 | grep -q "no offenses"; then
+if sudo docker compose run --rm app bin/rubocop 2>&1 | grep -q "no offenses"; then
     echo -e "${GREEN}✓${NC}"
 else
     echo -e "${RED}✗${NC}"
@@ -63,7 +63,7 @@ else
 fi
 
 echo -n "  Brakeman security scan... "
-if docker compose run --rm app bin/brakeman --no-pager -q 2>&1 | grep -q "No warnings found"; then
+if sudo docker compose run --rm app bin/brakeman --no-pager -q 2>&1 | grep -q "No warnings found"; then
     echo -e "${GREEN}✓${NC}"
 else
     echo -e "${RED}✗${NC}"
@@ -72,9 +72,9 @@ fi
 
 echo ""
 echo -e "${YELLOW}Checking data ingestion...${NC}"
-PUSH_COUNT=$(docker compose run --rm app bin/rails runner "puts PushEvent.count" 2>/dev/null | tail -1)
-ACTOR_COUNT=$(docker compose run --rm app bin/rails runner "puts Actor.count" 2>/dev/null | tail -1)
-REPO_COUNT=$(docker compose run --rm app bin/rails runner "puts Repository.count" 2>/dev/null | tail -1)
+PUSH_COUNT=$(sudo docker compose run --rm app bin/rails runner "puts PushEvent.count" 2>/dev/null | tail -1)
+ACTOR_COUNT=$(sudo docker compose run --rm app bin/rails runner "puts Actor.count" 2>/dev/null | tail -1)
+REPO_COUNT=$(sudo docker compose run --rm app bin/rails runner "puts Repository.count" 2>/dev/null | tail -1)
 
 echo "  PushEvents: $PUSH_COUNT"
 echo "  Actors: $ACTOR_COUNT"
@@ -88,7 +88,7 @@ fi
 
 echo ""
 echo -e "${YELLOW}Checking avatar storage...${NC}"
-docker compose run --rm app bin/rails avatars:stats 2>/dev/null | grep -E "(Total actors|With avatars|Total storage)"
+sudo docker compose run --rm app bin/rails avatars:stats 2>/dev/null | grep -E "(Total actors|With avatars|Total storage)"
 
 echo ""
 echo -e "${GREEN}========================================${NC}"

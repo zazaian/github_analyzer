@@ -23,6 +23,7 @@ services:
         condition: service_healthy
     environment:
       RAILS_ENV: development
+      RAILS_LOG_TO_STDOUT: "true"
       GITHUB_ANALYZER_DATABASE_HOST: db
       GITHUB_ANALYZER_DATABASE_USERNAME: postgres
       GITHUB_ANALYZER_DATABASE_PASSWORD: postgres
@@ -76,6 +77,7 @@ services:
         condition: service_healthy
     environment:
       RAILS_ENV: development
+      RAILS_LOG_TO_STDOUT: "true"
       GITHUB_ANALYZER_DATABASE_HOST: db
       GITHUB_ANALYZER_DATABASE_USERNAME: postgres
       GITHUB_ANALYZER_DATABASE_PASSWORD: postgres

@@ -58,6 +58,13 @@ Rails.application.configure do
   # Use Solid Queue for background jobs
   config.active_job.queue_adapter = :solid_queue
 
+  # Log to stdout when running in Docker (for docker compose logs)
+  if ENV["RAILS_LOG_TO_STDOUT"].present?
+    logger = ActiveSupport::Logger.new($stdout)
+    logger.formatter = config.log_formatter
+    config.logger = ActiveSupport::TaggedLogging.new(logger)
+  end
+
   # Highlight code that triggered redirect in logs.
   config.action_dispatch.verbose_redirect_logs = true
 

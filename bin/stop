@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -e
+
+echo "Stopping GitHub Analyzer..."
+sudo docker compose down
+
+echo ""
+echo "All services stopped."
+echo ""
+echo "To also remove the database volume: sudo docker compose down -v"
