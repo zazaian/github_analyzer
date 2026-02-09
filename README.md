@@ -195,25 +195,59 @@ worker-1  | [Ingestion] Ingested event 12345 (push 67890 to user/repo)
 worker-1  | [GithubIngestionJob] Cycle complete: 12 processed, 0 skipped, 0 errors
 ```
 
-### Check Database Records
+### Check System Status
 
 ```bash
-# Open Rails console
-docker compose run --rm app bin/rails console
+docker compose run --rm app bin/rails status
+```
 
-# Check counts
-PushEvent.count
-Actor.count
-Repository.count
+Example output:
 
-# View recent events
-PushEvent.order(created_at: :desc).limit(5).each do |e|
-  puts "#{e.github_event_id}: #{e.repository.name} by #{e.actor.login}"
-end
+```
+==================================================
+GitHub Analyzer Status
+==================================================
 
-# Check enrichment status
-Actor.where.not(enriched_at: nil).count
-Repository.where.not(enriched_at: nil).count
+Record Counts
+------------------------------
+  PushEvents:    1672
+  Actors:        1070
+  Repositories:  1502
+
+Recent Events (last 5)
+------------------------------
+  8261355766: venkatengineer/Vibeathon_code_cookers by venkatengineer
+  8261355912: OpenDocCN/dsai-notes-zh by wizardforcel
+  8261355772: akash-ramasani/greenhouse-jobs-scrapper by akash-ramasani
+  8261355779: cheeseburger9309/AstraSim by cheeseburger9309
+  8261355780: harrystark01/DRAGON-BYTE-Phishing-Tool by harrystark01
+
+Enrichment Status
+------------------------------
+  Actors:        67/1070 enriched
+  Repositories:  104/1502 enriched
+
+Avatar Status
+------------------------------
+  Stored:        35
+  Failed:        0
+
+API State
+------------------------------
+  Rate limit:    58 remaining
+  ETag cached:   yes
+  Poll interval: 60s
+
+==================================================
+```
+
+Additional status commands:
+
+```bash
+bin/rails status:counts      # Just record counts
+bin/rails status:recent      # Just recent events
+bin/rails status:enrichment  # Just enrichment status
+bin/rails avatars:stats      # Avatar storage statistics
 ```
 
 ### Timeline
