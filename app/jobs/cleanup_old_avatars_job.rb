@@ -22,11 +22,15 @@ class CleanupOldAvatarsJob < ApplicationJob
   private
 
   def cleanup_inactive_actors
+    # Use github_created_at (actual event time) if available, fall back to created_at (ingest time)
     inactive_actors = Actor
       .joins(:avatar_attachment)
       .left_joins(:push_events)
       .group("actors.id")
-      .having("MAX(push_events.created_at) < ? OR MAX(push_events.created_at) IS NULL", INACTIVE_THRESHOLD.ago)
+      .having(
+        "MAX(COALESCE(push_events.github_created_at, push_events.created_at)) < ? OR MAX(push_events.id) IS NULL",
+        INACTIVE_THRESHOLD.ago
+      )
 
     count = 0
     inactive_actors.find_each do |actor|

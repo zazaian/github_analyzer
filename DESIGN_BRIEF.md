@@ -72,6 +72,20 @@ GitHub's unauthenticated rate limit is 60 requests/hour with a recommended 60-se
 - Malformed data logged but doesn't crash the service
 - Solid Queue provides automatic job retries with backoff
 
+## Resilience Patterns
+
+**HTTP Timeouts**: All external HTTP calls use explicit timeouts (10s connect, 30s read) to prevent worker threads from hanging on slow or unresponsive endpoints.
+
+**Persistent API State**: ETag and rate limit headers are persisted to database (`github_api_states` table) so conditional requests work across job runs and container restarts. This maximizes 304 responses and minimizes wasted API calls.
+
+**Avatar Failure Tracking**: Failed avatar downloads are tracked with a 1-day cooldown (`avatar_failed_at`) to prevent retry storms on permanently broken URLs. After cooldown, downloads are retried automatically.
+
+**Redirect Limits**: Avatar downloads follow up to 5 redirects before marking as failed, preventing infinite redirect loops.
+
+**Fresh Data on Re-encounter**: When an actor or repository is seen again in a new event, their basic info (login, avatar_url, name) is refreshed from the payload, keeping data current without additional API calls.
+
+**Configurable Enrichment**: Auto-enrichment is controlled via environment variable (`GITHUB_ANALYZER_AUTO_ENRICH`) rather than code comments, making it easy to toggle in different environments.
+
 ## Key Tradeoffs
 
 | Decision | Tradeoff |

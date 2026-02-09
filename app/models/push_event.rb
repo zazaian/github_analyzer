@@ -5,9 +5,12 @@ class PushEvent < ApplicationRecord
   validates :github_event_id, presence: true, uniqueness: true
   validates :push_id, presence: true
 
-  # Enrichment disabled to stay within GitHub's 60 req/hr rate limit
-  # Uncomment to enable enrichment when using authenticated requests
-  # after_create :queue_enrichment_jobs
+  # Configuration: auto-enrichment is disabled by default to stay within
+  # GitHub's 60 req/hr rate limit. Enable when using authenticated tokens.
+  # Set via environment: GITHUB_ANALYZER_AUTO_ENRICH=true
+  class_attribute :auto_enrich_enabled, default: ENV.fetch("GITHUB_ANALYZER_AUTO_ENRICH", "false") == "true"
+
+  after_create :queue_enrichment_jobs, if: :auto_enrich_enabled?
 
   # Create a push event from GitHub API event data
   # Returns nil if event already exists (idempotent)
@@ -37,6 +40,10 @@ class PushEvent < ApplicationRecord
   end
 
   private
+
+  def auto_enrich_enabled?
+    self.class.auto_enrich_enabled
+  end
 
   def queue_enrichment_jobs
     EnrichActorJob.perform_later(actor_id) if actor.needs_enrichment?

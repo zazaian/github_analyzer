@@ -5,10 +5,15 @@ class BatchAvatarDownloadJob < ApplicationJob
   BATCH_SIZE = 5
 
   def perform
+    # Find actors that need avatar downloads:
+    # - Have an avatar_url
+    # - Don't have an avatar attached
+    # - Haven't failed recently (respects AVATAR_RETRY_COOLDOWN)
     actors_needing_avatars = Actor
       .left_joins(:avatar_attachment)
       .where(active_storage_attachments: { id: nil })
       .where.not(avatar_url: nil)
+      .where("avatar_failed_at IS NULL OR avatar_failed_at < ?", Actor::AVATAR_RETRY_COOLDOWN.ago)
       .limit(BATCH_SIZE)
 
     if actors_needing_avatars.empty?

@@ -67,22 +67,46 @@ class DownloadAvatarJobTest < ActiveJob::TestCase
     assert @actor.avatar.attached?
   end
 
-  test "retries on network errors" do
+  test "retries on timeout errors" do
     stub_request(:get, @actor.avatar_url)
-      .to_raise(Errno::ECONNREFUSED)
+      .to_raise(Net::ReadTimeout)
 
     assert_enqueued_with(job: DownloadAvatarJob, args: [ @actor.id ]) do
       DownloadAvatarJob.perform_now(@actor.id)
     end
   end
 
-  test "does not retry on 404" do
+  test "marks actor as failed on 404" do
     stub_request(:get, @actor.avatar_url)
       .to_return(status: 404)
 
     assert_no_enqueued_jobs do
       DownloadAvatarJob.perform_now(@actor.id)
     end
+
+    @actor.reload
+    assert @actor.avatar_failed_at.present?
+  end
+
+  test "skips actor with recent failure" do
+    @actor.update!(avatar_failed_at: 1.hour.ago)
+
+    # Should not make any HTTP requests
+    DownloadAvatarJob.perform_now(@actor.id)
+    @actor.reload
+
+    assert_not @actor.avatar.attached?
+  end
+
+  test "retries actor after cooldown period" do
+    @actor.update!(avatar_failed_at: 2.days.ago)
+    stub_avatar_request
+
+    DownloadAvatarJob.perform_now(@actor.id)
+    @actor.reload
+
+    assert @actor.avatar.attached?
+    assert_nil @actor.avatar_failed_at
   end
 
   private

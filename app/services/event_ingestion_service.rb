@@ -71,20 +71,18 @@ class EventIngestionService
   def process_single_event(event_data)
     github_event_id = event_data["id"]
 
-    if PushEvent.already_ingested?(github_event_id)
-      @stats[:skipped] += 1
-      Rails.logger.debug "[Ingestion] Skipping already ingested event #{github_event_id}"
-      return
-    end
-
+    # Single idempotency check in create_from_event (returns nil if exists)
     push_event = PushEvent.create_from_event(event_data)
 
-    if push_event&.persisted?
+    if push_event.nil?
+      @stats[:skipped] += 1
+      Rails.logger.debug "[Ingestion] Skipping already ingested event #{github_event_id}"
+    elsif push_event.persisted?
       @stats[:processed] += 1
       Rails.logger.info "[Ingestion] Ingested event #{github_event_id} (push #{push_event.push_id} to #{push_event.repository.name})"
     else
       @stats[:errors] += 1
-      Rails.logger.error "[Ingestion] Failed to create event #{github_event_id}: #{push_event&.errors&.full_messages}"
+      Rails.logger.error "[Ingestion] Failed to create event #{github_event_id}: #{push_event.errors.full_messages}"
     end
   rescue StandardError => e
     @stats[:errors] += 1

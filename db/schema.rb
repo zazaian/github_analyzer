@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_02_08_220743) do
+ActiveRecord::Schema[8.1].define(version: 2026_02_09_030201) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -43,6 +43,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_08_220743) do
   end
 
   create_table "actors", force: :cascade do |t|
+    t.datetime "avatar_failed_at"
     t.string "avatar_url"
     t.datetime "created_at", null: false
     t.datetime "enriched_at"
@@ -52,6 +53,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_08_220743) do
     t.datetime "updated_at", null: false
     t.string "url"
     t.index ["github_id"], name: "index_actors_on_github_id", unique: true
+  end
+
+  create_table "github_api_states", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.string "key", null: false
+    t.string "last_etag"
+    t.integer "poll_interval", default: 60
+    t.integer "rate_limit_remaining"
+    t.integer "rate_limit_reset"
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_github_api_states_on_key", unique: true
   end
 
   create_table "push_events", force: :cascade do |t|

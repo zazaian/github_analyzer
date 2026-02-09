@@ -2,6 +2,9 @@ require "net/http"
 require "json"
 
 class RepositoryEnrichmentService
+  HTTP_OPEN_TIMEOUT = 10
+  HTTP_READ_TIMEOUT = 30
+
   def enrich(repository)
     return { success: false, error: "No URL available" } if repository.url.blank?
 
@@ -25,6 +28,9 @@ class RepositoryEnrichmentService
     else
       { success: false, error: "HTTP #{response.code}" }
     end
+  rescue Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "[RepositoryEnrichmentService] Timeout enriching repository: #{e.class} - #{e.message}"
+    { success: false, error: "timeout" }
   rescue StandardError => e
     Rails.logger.error "[RepositoryEnrichmentService] Error enriching repository: #{e.class} - #{e.message}"
     { success: false, error: e.message }
@@ -38,7 +44,13 @@ class RepositoryEnrichmentService
     request["User-Agent"] = "GithubAnalyzer/1.0"
     request["X-GitHub-Api-Version"] = "2022-11-28"
 
-    Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) do |http|
+    Net::HTTP.start(
+      uri.hostname,
+      uri.port,
+      use_ssl: true,
+      open_timeout: HTTP_OPEN_TIMEOUT,
+      read_timeout: HTTP_READ_TIMEOUT
+    ) do |http|
       http.request(request)
     end
   end
